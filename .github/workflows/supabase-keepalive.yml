@@ -2,6 +2,8 @@ name: Supabase keep-alive
 
 # Lightweight read-only ping so the free-tier SnapFlow Supabase project
 # (nrkgzsrgqnhbiamknjws) is not auto-paused for inactivity.
+# The bare /rest/v1/ root rejects anon/publishable keys (401), so this reads
+# one id from organisations (RLS applies; returns 200 with no rows leaked).
 # Needs repo Actions secret SUPABASE_ANON_KEY (project anon/publishable key).
 
 on:
@@ -28,6 +30,6 @@ jobs:
           code=$(curl -fsS -o /dev/null -w '%{http_code}' \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            https://nrkgzsrgqnhbiamknjws.supabase.co/rest/v1/) || { echo "Keep-alive request failed (HTTP $code)"; exit 1; }
+            'https://nrkgzsrgqnhbiamknjws.supabase.co/rest/v1/organisations?select=id&limit=1') || { echo "Keep-alive request failed (HTTP $code)"; exit 1; }
           echo "Keep-alive OK (HTTP $code)"
           case "$code" in 2??) ;; *) exit 1 ;; esac
