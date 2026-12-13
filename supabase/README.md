@@ -58,7 +58,7 @@ npx tsx backend/scripts/verify-evidence-manifest.ts path/to/manifest.json
 
 ## Keep-alive (free-tier auto-pause)
 
-Free-tier projects pause after about a week of inactivity. `.github/workflows/supabase-keepalive.yml` makes a cheap read-only `GET /rest/v1/` call to the hosted SnapFlow project (`nrkgzsrgqnhbiamknjws`) every 2 days (`17 6 */2 * *`, UTC) and on manual `workflow_dispatch`. It changes no schema or data. (The bare \`/rest/v1/\` root returns 401 for anon/publishable keys, so it is not used.)
+Free-tier projects pause after about a week of inactivity. `.github/workflows/supabase-keepalive.yml` makes a cheap read-only `GET /rest/v1/organisations?select=id&limit=1` call to the hosted SnapFlow project (`nrkgzsrgqnhbiamknjws`) every 2 days (`17 6 */2 * *`, UTC) and on manual `workflow_dispatch`. It changes no schema or data. (The bare `/rest/v1/` root returns 401 for anon/publishable keys, so it is not used.)
 
 - Store the project's anon/publishable key as the repo Actions secret `SUPABASE_ANON_KEY`. Never commit it.
 - The schedule only runs once the workflow is on `main`.
