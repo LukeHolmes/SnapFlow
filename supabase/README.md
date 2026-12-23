@@ -13,6 +13,8 @@ Versioned SQL for the **cloud evidence module** (`eu-central-1`). Design: [`docs
 | `20261112100400_rls_policies.sql` | RLS on all tenant tables |
 | `20261112100500_storage_evidence_bucket.sql` | Private `evidence` bucket + object policies (no `ALTER` on `storage.objects`) |
 | `20261112100600_advisor_hardening.sql` | Private definer schema, advisor fixes (apply after `005` on hosted) |
+| `20261112100700_bff_tidy.sql` | FK index on `evidence_pack_items`, helper grants, `evidence_bff_identities` map |
+| `20261112100900_evidence_items_local_capture_unique.sql` | Re-runnable guard for the unique `(organisation_id, local_capture_id)` index used by idempotent item creation (no-op where `002` already created it) |
 
 **Do not apply to the hosted project until Luke approves.**
 
@@ -21,7 +23,7 @@ Versioned SQL for the **cloud evidence module** (`eu-central-1`). Design: [`docs
 1. `20261112100500_storage_evidence_bucket.sql`
 2. `20261112100600_advisor_hardening.sql`
 
-Fresh environments: apply `000000` … `006000` in order. Skip `ci-local-stub.sql` on hosted.
+Fresh environments: apply all migrations in filename order. Skip `ci-local-stub.sql` on hosted.
 
 `supabase/tests/ci-local-stub.sql` is **CI/local only** — stubs `auth` and `storage` for plain Postgres. **Skip on hosted Supabase** (platform provides these).
 
