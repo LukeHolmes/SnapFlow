@@ -40,7 +40,12 @@ export function dueOutbox(db: Database.Database, limit = 20): OutboxRow[] {
   return db
     .prepare(
       `SELECT id, idempotency_key, operation, payload_json, capture_id, created_at, next_attempt_at, attempts, last_error
-       FROM evidence_outbox WHERE next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?`,
+       FROM evidence_outbox WHERE next_attempt_at <= ?
+       ORDER BY next_attempt_at,
+                CASE operation WHEN 'create_item' THEN 0 ELSE 1 END,
+                created_at,
+                rowid
+       LIMIT ?`,
     )
     .all(now, limit) as OutboxRow[];
 }
@@ -87,4 +92,50 @@ export function upsertLocalLink(
     link.packId ?? null,
     now,
   );
+}
+
+/** True if an upload_version row for this capture is still queued (any retry state). */
+export function hasQueuedUpload(db: Database.Database, captureId: string): boolean {
+  const row = db
+    .prepare(`SELECT 1 FROM evidence_outbox WHERE capture_id = ? AND operation = 'upload_version' LIMIT 1`)
+    .get(captureId);
+  return !!row;
+}
+
+export type PendingUploadRow = {
+  capture_id: string;
+  cloud_item_id: string;
+  idempotency_key: string;
+  payload_json: string;
+};
+
+/**
+ * Uploads recorded at link time while the cloud item did not exist yet
+ * and whose create_item has since succeeded.
+ */
+export function readyPendingUploads(db: Database.Database, limit = 25): PendingUploadRow[] {
+  return db
+    .prepare(
+      `SELECT p.capture_id, l.cloud_item_id, p.idempotency_key, p.payload_json
+       FROM evidence_pending_uploads p
+       JOIN evidence_local_links l ON l.capture_id = p.capture_id
+       WHERE l.cloud_item_id IS NOT NULL
+       ORDER BY p.created_at LIMIT ?`,
+    )
+    .all(limit) as PendingUploadRow[];
+}
+
+export function addPendingUpload(
+  db: Database.Database,
+  input: { captureId: string; idempotencyKey: string; payload: unknown },
+): void {
+  db.prepare(
+    `INSERT INTO evidence_pending_uploads (capture_id, idempotency_key, payload_json, created_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(capture_id) DO NOTHING`,
+  ).run(input.captureId, input.idempotencyKey, JSON.stringify(input.payload), Date.now());
+}
+
+export function removePendingUpload(db: Database.Database, captureId: string): void {
+  db.prepare(`DELETE FROM evidence_pending_uploads WHERE capture_id = ?`).run(captureId);
 }

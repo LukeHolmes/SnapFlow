@@ -28,4 +28,13 @@ CREATE TABLE IF NOT EXISTS evidence_local_links (
   pack_id           TEXT,
   updated_at        INTEGER NOT NULL
 );
+
+-- Uploads recorded at link time while the cloud item did not exist yet (offline / create failed).
+-- Moved into evidence_outbox as upload_version once create_item succeeds.
+CREATE TABLE IF NOT EXISTS evidence_pending_uploads (
+  capture_id      TEXT PRIMARY KEY,
+  idempotency_key TEXT NOT NULL,
+  payload_json    TEXT NOT NULL,
+  created_at      INTEGER NOT NULL
+);
 `;
