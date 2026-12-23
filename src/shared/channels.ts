@@ -43,6 +43,8 @@ export const CH = {
   authChanged:        'auth:changed',
   aiTaggingPrefGet:   'prefs:aiTaggingGet',
   aiTaggingPrefSet:   'prefs:aiTaggingSet',
+  piiAutoRedactPrefGet: 'prefs:piiAutoRedactGet',
+  piiAutoRedactPrefSet: 'prefs:piiAutoRedactSet',
   statsGet:           'stats:get',
   eventsRecent:       'events:recent',
   // Region-select overlay

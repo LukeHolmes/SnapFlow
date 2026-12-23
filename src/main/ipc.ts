@@ -8,6 +8,9 @@ import { fetchAccountSummary } from './account/client';
 import { readBundledLicenseNotices, readLegalDraft } from './app-meta';
 import { getDestination } from './integrations/registry';
 import { contextualise } from './pipeline';
+import { autoRedactCapture } from './pii-auto-redact';
+import { isPiiAutoRedactEnabled, setPiiAutoRedactEnabled } from './prefs/pii-auto-redact';
+import { imagesDir } from './paths';
 import { isAiTaggingOptIn, setAiTaggingOptIn } from './prefs/ai-tagging';
 import {
   clearStoredApiToken,
@@ -91,7 +94,19 @@ export function registerIpc(engine: Engine, sync: SyncAgent): void {
       piiRedactedApplied: opts?.piiRedactedApplied,
     };
     history.insert(capture);
-    return contextualiseCapture(capture);
+    const enriched = await contextualiseCapture(capture);
+    // Optional PII auto-redaction: saves a redacted copy beside the original.
+    const redactedCopy = await autoRedactCapture(enriched, ent(), history, events, {
+      enabled: isPiiAutoRedactEnabled(engine.db),
+      outputDir: imagesDir(),
+      aiTaggingEnabled: isAiTaggingOptIn(engine.db),
+    });
+    if (redactedCopy) {
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send(CH.captureAdded, redactedCopy);
+      }
+    }
+    return enriched;
   };
 
   ipcMain.handle(CH.captureScreen, async (e, sourceId?: string) => {
@@ -639,6 +654,12 @@ export function registerIpc(engine: Engine, sync: SyncAgent): void {
     return { ok: true };
   });
 
+  ipcMain.handle(CH.piiAutoRedactPrefGet, () => ({ enabled: isPiiAutoRedactEnabled(engine.db) }));
+  ipcMain.handle(CH.piiAutoRedactPrefSet, (_e, enabled: boolean) => {
+    const on = guard(() => assertBool(enabled));
+    setPiiAutoRedactEnabled(engine.db, on);
+    return { enabled: on };
+  });
   ipcMain.handle(CH.aiTaggingPrefGet, () => ({ enabled: isAiTaggingOptIn(engine.db) }));
   ipcMain.handle(CH.aiTaggingPrefSet, (_e, enabled: boolean) => {
     const on = guard(() => assertBool(enabled));

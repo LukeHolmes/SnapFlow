@@ -10,6 +10,9 @@ import { join } from 'node:path';
 import { CH } from '../shared/channels';
 import { grabAllFrames, cropFrame, type Frame } from './capture';
 import { contextualise } from './pipeline';
+import { autoRedactCapture } from './pii-auto-redact';
+import { isPiiAutoRedactEnabled } from './prefs/pii-auto-redact';
+import { imagesDir } from './paths';
 import { isAiTaggingOptIn } from './prefs/ai-tagging';
 import { runOcr } from './ocr';
 import type { Engine } from './engine';
@@ -186,6 +189,14 @@ async function finish(frame: Frame, rect: { x: number; y: number; width: number;
 
   const dash = getMainWindow();
   if (dash && !dash.isDestroyed()) dash.webContents.send(CH.captureAdded, enriched);
+
+  // Optional PII auto-redaction: saves a redacted copy beside the original.
+  const redactedCopy = await autoRedactCapture(enriched, engine.ent(), engine.history, engine.events, {
+    enabled: isPiiAutoRedactEnabled(engine.db),
+    outputDir: imagesDir(),
+    aiTaggingEnabled: isAiTaggingOptIn(engine.db),
+  });
+  if (redactedCopy && dash && !dash.isDestroyed()) dash.webContents.send(CH.captureAdded, redactedCopy);
 }
 
 app.on('will-quit', () => closeAll());
