@@ -53,7 +53,7 @@ import type { SyncAgent } from './sync/agent';
 import { isCloudSyncOptIn, setCloudSyncOptIn } from './sync/prefs';
 import { isEvidenceCloudSyncOptIn, setEvidenceCloudSyncOptIn } from './evidence/prefs';
 import { enqueueEvidenceOutbox, upsertLocalLink } from './evidence/outbox';
-import { runEvidenceOutbox, buildRedactedUploadPayload, localOriginalSha256FromPath } from './evidence/agent';
+import { runEvidenceOutbox, buildRedactedUploadPayload, localOriginalSha256FromPath, queueRedactedUpload } from './evidence/agent';
 import { apiCreatePack, apiExportPack, apiSignPack } from './evidence/client';
 import { teamClientFromEnv } from './team/client';
 import type { AnnotationDocument, Capture, ColorFormat, DestinationId, Guide, GuideType, IntegrationStatus } from '../shared/types';
@@ -490,20 +490,23 @@ export function registerIpc(engine: Engine, sync: SyncAgent): void {
         .prepare(`SELECT cloud_item_id FROM evidence_local_links WHERE capture_id = ?`)
         .get(captureId) as { cloud_item_id?: string } | undefined;
       const itemId = link?.cloud_item_id;
-      if (itemId) {
-        const idemVer = `${captureId}:upload_version:${contentHash}`;
-        enqueueEvidenceOutbox(engine.db, {
-          operation: 'upload_version',
-          idempotencyKey: idemVer,
+      const idemVer = `${captureId}:upload_version:${contentHash}`;
+      // Queue the upload even when create_item has not succeeded yet (offline):
+      // it is held as a pending upload and promoted once the item exists.
+      queueRedactedUpload(engine, {
+        captureId,
+        idempotencyKey: idemVer,
+        cloudItemId: itemId,
+        payload: buildRedactedUploadPayload({
           captureId,
-          payload: buildRedactedUploadPayload({
-            captureId,
-            imagePath,
-            piiRedacted: true,
-            clientCapturedAt: new Date(cap.createdAt).toISOString(),
-            itemId,
-          }),
-        });
+          imagePath,
+          piiRedacted: true,
+          clientCapturedAt: new Date(cap.createdAt).toISOString(),
+          itemId,
+          localOriginalSha256: args.localOriginalSha256 ?? contentHash,
+        }),
+      });
+      if (itemId) {
         await runEvidenceOutbox(engine);
       }
       return { ok: true, sync: flush };
