@@ -219,6 +219,38 @@ describe('GxP evidence outbox: deferred redacted upload', () => {
     );
   });
 
+  it('orders create_item first even when the upload became due a millisecond earlier', () => {
+    const { engine } = setup();
+    enqueueEvidenceOutbox(engine.db, {
+      operation: 'upload_version',
+      idempotencyKey: 'u-earlier',
+      captureId: 'cap-3',
+      payload: { itemId: 'item-y' },
+    });
+    enqueueEvidenceOutbox(engine.db, {
+      operation: 'create_item',
+      idempotencyKey: 'c-later',
+      captureId: 'cap-3',
+      payload: { localCaptureId: 'cap-3' },
+    });
+    // Force the timestamps apart instead of relying on the clock crossing a millisecond.
+    engine.db.prepare('UPDATE evidence_outbox SET next_attempt_at = 1000, created_at = 1000 WHERE idempotency_key = ?').run('u-earlier');
+    engine.db.prepare('UPDATE evidence_outbox SET next_attempt_at = 1001, created_at = 1001 WHERE idempotency_key = ?').run('c-later');
+    assert.deepEqual(
+      dueOutbox(engine.db).map((r) => r.operation),
+      ['create_item', 'upload_version'],
+    );
+  });
+
+  it('keeps retry order within the same operation', () => {
+    const { engine } = setup();
+    for (const [key, due] of [['u-b', 2000], ['u-a', 1500]] as const) {
+      enqueueEvidenceOutbox(engine.db, { operation: 'upload_version', idempotencyKey: key, captureId: key, payload: { itemId: key } });
+      engine.db.prepare('UPDATE evidence_outbox SET next_attempt_at = ? WHERE idempotency_key = ?').run(due, key);
+    }
+    assert.deepEqual(dueOutbox(engine.db).map((r) => r.idempotency_key), ['u-a', 'u-b']);
+  });
+
   it('skips entirely when evidence cloud sync is not opted in', async () => {
     const { engine, imagePath } = setup();
     const calls = mockBackend({ online: true });
