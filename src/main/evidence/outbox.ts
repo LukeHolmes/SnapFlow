@@ -35,14 +35,19 @@ export function enqueueEvidenceOutbox(
   return id;
 }
 
+/**
+ * Due outbox rows. Every due create_item runs before any due upload_version,
+ * so an upload queued a millisecond earlier cannot overtake the item creation
+ * it depends on. Within each group, earlier retries and older rows go first.
+ */
 export function dueOutbox(db: Database.Database, limit = 20): OutboxRow[] {
   const now = Date.now();
   return db
     .prepare(
       `SELECT id, idempotency_key, operation, payload_json, capture_id, created_at, next_attempt_at, attempts, last_error
        FROM evidence_outbox WHERE next_attempt_at <= ?
-       ORDER BY next_attempt_at,
-                CASE operation WHEN 'create_item' THEN 0 ELSE 1 END,
+       ORDER BY CASE operation WHEN 'create_item' THEN 0 ELSE 1 END,
+                next_attempt_at,
                 created_at,
                 rowid
        LIMIT ?`,
