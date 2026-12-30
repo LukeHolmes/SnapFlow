@@ -335,6 +335,18 @@ body{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-seri
 @media (max-width: 720px) { .pii-redact-body { grid-template-columns: 1fr; } }
 .pii-redact-preview { position: relative; border: .5px solid var(--color-border); border-radius: 10px; overflow: hidden; background: #0d1117; max-height: 420px; }
 .pii-redact-preview img { width: 100%; height: auto; display: block; max-height: 420px; object-fit: contain; }
+/* Review stage: the stage box matches the rendered image exactly so region
+   percentages and drag coordinates map 1:1 onto image pixels. */
+.pii-redact-stage { width: fit-content; max-width: 100%; margin: 0 auto; cursor: crosshair; touch-action: none; user-select: none; }
+.pii-redact-stage img { width: auto; max-width: 100%; -webkit-user-drag: none; }
+button.pii-redact-region { padding: 0; cursor: pointer; pointer-events: auto; }
+button.pii-redact-region:focus-visible { outline: 2px solid #4338CA; outline-offset: 1px; }
+.pii-redact-region-off { border-style: dashed; border-color: rgba(148,163,184,.9); background: transparent; }
+.pii-redact-region-manual { border-color: #4338CA; background: rgba(67,56,202,.25); }
+.pii-redact-draft { position: absolute; border: 2px dashed #4338CA; background: rgba(67,56,202,.15); pointer-events: none; box-sizing: border-box; }
+.pii-redact-manual-list { margin-top: 8px; }
+.pii-redact-remove { font-size: 11px; padding: 2px 6px; margin-left: auto; }
+.pii-redact-hint { font-size: 11.5px; color: var(--color-text-body); margin: 10px 0 0; line-height: 1.45; }
 .pii-redact-highlight { position: absolute; border: 2px solid #F472B6; background: rgba(244,114,182,.25); border-radius: 4px; pointer-events: none; box-sizing: border-box; }
 .pii-redact-list ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; }
 .pii-redact-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 8px 10px; border: .5px solid var(--color-border); border-radius: 8px; cursor: pointer; }
