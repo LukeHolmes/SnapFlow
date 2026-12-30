@@ -10,6 +10,7 @@ import { PNG } from 'pngjs';
 import { imagesDir } from '../paths';
 import type { CaptureSource, RedactionBox, ScrollCapturePreview } from '../../shared/types';
 import { stitchScrollFrames } from './stitch';
+import { selectCaptureSource, selectDisplayForScreen } from './source-select';
 import { redactBoxesOnPng } from './redact-png';
 
 export interface RawCapture { id: string; imagePath: string; filename: string; }
@@ -43,12 +44,7 @@ async function sourceImage(sourceId?: string): Promise<{ image: Electron.NativeI
   const maxW = Math.max(...displays.map(d => deviceBox(d).w));
   const maxH = Math.max(...displays.map(d => deviceBox(d).h));
   const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: maxW, height: maxH } });
-  let src = sourceId ? sources.find(s => s.id === sourceId) : undefined;
-  if (!src) {
-    src = sources.find(s => s.id.startsWith('screen:')) ?? sources[0];
-  }
-  if (sourceId && !src) throw new Error('Capture source is no longer available. Reopen the picker and try again.');
-  if (!src) throw new Error('No capture source available (check screen-recording permission)');
+  const src = selectCaptureSource(sources, sourceId);
   if (src.thumbnail.isEmpty()) throw new Error('Capture source returned an empty frame (check screen-recording permission)');
   return { image: src.thumbnail, name: src.name || 'Capture' };
 }
@@ -69,12 +65,9 @@ export async function captureFullDisplay(sourceId?: string, filename?: string): 
     const maxW = Math.max(w, ...displays.map(d => deviceBox(d).w));
     const maxH = Math.max(h, ...displays.map(d => deviceBox(d).h));
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: maxW, height: maxH } });
-    const src = sources.find(s => s.id === sourceId);
-    if (src) {
-      sourceName = src.name || sourceName;
-      const match = displays.find(d => String(d.id) === src.display_id);
-      if (match) display = match;
-    }
+    const selected = selectDisplayForScreen(displays, sources, sourceId);
+    sourceName = selected.source.name || sourceName;
+    display = selected.display;
   }
   const frame = await grabDisplayFrame(display);
   return persistImage(frame.image, filename || sourceName);
