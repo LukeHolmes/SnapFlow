@@ -1,5 +1,6 @@
 import type { PickerOverlayApi, PickerSampleResult } from '../../preload/picker-overlay';
 import type { ColorFormat } from '../../shared/types';
+import { movePickerCursor } from '../../shared/colour-picker-keys';
 
 declare global { interface Window { pickerOverlay: PickerOverlayApi } }
 
@@ -15,6 +16,9 @@ let lastY = 0;
 let lastSample: PickerSampleResult | null = null;
 let sampling = false;
 let format: ColorFormat = 'hex';
+let hasPosition = false;
+let picking = false;
+let pendingSample: { x: number; y: number } | null = null;
 
 async function init() {
   window.focus();
@@ -46,7 +50,12 @@ function placeHud(x: number, y: number) {
 }
 
 async function refreshSample(x: number, y: number) {
-  if (sampling) return;
+  // Remember the latest position so the loupe and readout settle on the
+  // final pixel when movement stops while another sample is in flight.
+  if (sampling) {
+    pendingSample = { x, y };
+    return;
+  }
   sampling = true;
   try {
     const sample = await window.pickerOverlay.sample(x, y);
@@ -58,10 +67,14 @@ async function refreshSample(x: number, y: number) {
     readout.style.borderColor = sample.color.hex;
   } finally {
     sampling = false;
+    const pending = pendingSample;
+    pendingSample = null;
+    if (pending) void refreshSample(pending.x, pending.y);
   }
 }
 
 function onMove(x: number, y: number) {
+  hasPosition = true;
   lastX = x;
   lastY = y;
   placeHud(x, y);
@@ -70,16 +83,41 @@ function onMove(x: number, y: number) {
 
 window.addEventListener('pointermove', (e) => onMove(e.clientX, e.clientY));
 
+function pickAndCopy(x: number, y: number) {
+  if (picking) return;
+  picking = true;
+  void (async () => {
+    try {
+      const res = await window.pickerOverlay.pick(x, y);
+      if (!res?.ok) window.pickerOverlay.cancel();
+    } catch {
+      window.pickerOverlay.cancel();
+    }
+  })();
+}
+
 window.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  void (async () => {
-    const res = await window.pickerOverlay.pick(e.clientX, e.clientY);
-    if (!res?.ok) window.pickerOverlay.cancel();
-  })();
+  pickAndCopy(e.clientX, e.clientY);
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') window.pickerOverlay.cancel();
+  if (e.key === 'Escape') { window.pickerOverlay.cancel(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const moved = movePickerCursor(hasPosition ? { x: lastX, y: lastY } : null, e.key, e.shiftKey, viewport, window.devicePixelRatio);
+  if (moved) {
+    e.preventDefault();
+    onMove(moved.x, moved.y);
+    return;
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    // The first Enter without a position shows the centre; the next one copies.
+    if (hasPosition) pickAndCopy(lastX, lastY);
+    else onMove(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2));
+    return;
+  }
   const key = e.key.toLowerCase();
   const next: ColorFormat | null = key === 'h' ? 'hex' : key === 'r' ? 'rgb' : key === 'l' ? 'hsl' : null;
   if (!next) return;

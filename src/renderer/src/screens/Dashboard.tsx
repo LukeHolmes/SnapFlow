@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Send, ArrowUpRight, Crop, AppWindow, ScrollText, Timer, Pipette, Video } from 'lucide-react';
 import type { ColorFormat, PickedColor } from '../../../shared/types';
 import { api } from '../api';
+import { formatRecentColour } from '../../../shared/colour-picker-keys';
 import { TAGS, PRESET_ICONS, PRESET_BG, DOT, STAT_META, CaptureThumb, rel } from '../components/shared';
 import type { Capture, Preset, ActivityEvent, Stats, Entitlements } from '../components/shared';
 
@@ -56,10 +57,10 @@ export default function Dashboard({ flash, refreshKey, setActive, startRegion, o
     flash(`${label} capture is coming in a later build`);
   };
 
-  const copySwatch = async (hex: string) => {
+  const copySwatch = async (value: string) => {
     try {
-      await navigator.clipboard.writeText(hex);
-      flash(`Copied ${hex}`);
+      await navigator.clipboard.writeText(value);
+      flash(`Copied ${value}`);
     } catch {
       flash('Could not copy colour', false);
     }
@@ -111,11 +112,14 @@ export default function Dashboard({ flash, refreshKey, setActive, startRegion, o
           <div className="empty">Pick a colour with <strong>Colour</strong> or <span className="kbd">⌘⇧7</span> — values land here and on the clipboard.</div>
         ) : (
           <div className="colour-swatches">
-            {recentColours.map(c => (
-              <button key={c.id} type="button" className="colour-swatch" title={c.hex} onClick={() => copySwatch(c.hex)} style={{ background: c.hex }}>
-                <span className="colour-swatch-label">{c.hex}</span>
-              </button>
-            ))}
+            {recentColours.map(c => {
+              const value = formatRecentColour(c, colourFormat);
+              return (
+                <button key={c.id} type="button" className="colour-swatch" title={'Copy ' + value} aria-label={'Copy ' + value} onClick={() => copySwatch(value)} style={{ background: c.hex }}>
+                  <span className="colour-swatch-label" >{c.hex}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
