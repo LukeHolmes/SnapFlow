@@ -1,7 +1,7 @@
 // Typed access to the preload bridge. Mock data is opt-in for browser-only design work.
 import type { SnapFlowApi } from '../../preload';
 import { allowWebMock, isElectronRenderer } from './runtime';
-import type { AnnotationDocument, Capture, Preset, ActivityEvent, Stats, Entitlements, CaptureSource, DeliverResult, ScrollCapturePreview, Guide, GuideExportResult, GuideListItem, GuideType, IntegrationStatus, ColorFormat, PickedColor } from '../../shared/types';
+import type { AnnotationDocument, Capture, Preset, ActivityEvent, Stats, Entitlements, CaptureSource, DeliverResult, ScrollCapturePreview, Guide, GuideExportResult, GuideListItem, GuideType, IntegrationStatus, ColorFormat, PickedColor, RedactionBox } from '../../shared/types';
 
 declare global { interface Window { snapflow?: SnapFlowApi } }
 
@@ -73,7 +73,7 @@ const mock: SnapFlowApi = {
         { id: 'mock-name', type: 'name' as const, value: 'Luke Holmes', bbox: { x0: 10, y0: 60, x1: 140, y1: 80 } },
       ],
     }),
-    saveRedacted: async (_id: string, _selectedIds?: string[]): Promise<Capture> => {
+    saveRedacted: async (_id: string, _selectedIds?: string[], _manualBoxes?: RedactionBox[]): Promise<Capture> => {
       const c = mockNewCapture();
       c.filename = `${c.filename} redacted`;
       c.hasPii = false;

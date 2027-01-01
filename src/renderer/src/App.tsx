@@ -20,7 +20,7 @@ import Diff           from './screens/Diff';
 import Integrations from './screens/Integrations';
 import AnnotationEditor from './components/AnnotationEditor';
 import FocusBlurEditor from './components/FocusBlurEditor';
-import PiiRedactModal from './components/PiiRedactModal';
+import PiiRedactModal, { type PiiRedactionChoice } from './components/PiiRedactModal';
 import Guides from './screens/Guides';
 import type { PiiScanResult } from '../../shared/types';
 
@@ -297,11 +297,11 @@ export default function App() {
     }
   };
 
-  const applyPiiRedaction = async (selectedIds: string[]) => {
+  const applyPiiRedaction = async (choice: PiiRedactionChoice) => {
     if (!piiRedact) return;
     setCapturing(true);
     try {
-      const redacted = await api.capture.saveRedacted(piiRedact.capture.id, selectedIds);
+      const redacted = await api.capture.saveRedacted(piiRedact.capture.id, choice.selectedIds, choice.manualBoxes);
       rememberCapture(redacted);
       setPiiRedact(null);
       flash('Redacted copy saved');

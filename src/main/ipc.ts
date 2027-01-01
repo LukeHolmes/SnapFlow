@@ -1,5 +1,6 @@
 import { BrowserWindow, app, clipboard, ipcMain, nativeImage, shell, type IpcMainInvokeEvent } from 'electron';
 import { unlink } from 'node:fs/promises';
+import { PNG } from 'pngjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CH } from '../shared/channels';
@@ -23,6 +24,8 @@ import { revokeBackendSession } from './auth/revoke-client';
 import { cloudAiGate } from './ai/cloud-guard';
 import { openExternalHttps } from './shell-safe';
 import { boxesForDetections, locatePiiInOcr } from './ai/pii-locate';
+import { combineRedactionBoxes, ManualBoxError, resolveSelectedIds, sanitiseManualBoxes } from '../shared/pii-regions';
+import type { RedactionBox } from '../shared/types';
 import { aiProxyFromEnv } from './ai/proxy-client';
 import { runOcr } from './ocr';
 import { findPreviousCapture } from './diff/match';
@@ -56,7 +59,7 @@ import type { SyncAgent } from './sync/agent';
 import { isCloudSyncOptIn, setCloudSyncOptIn } from './sync/prefs';
 import { isEvidenceCloudSyncOptIn, setEvidenceCloudSyncOptIn } from './evidence/prefs';
 import { enqueueEvidenceOutbox, upsertLocalLink } from './evidence/outbox';
-import { runEvidenceOutbox, buildRedactedUploadPayload, localOriginalSha256FromPath } from './evidence/agent';
+import { runEvidenceOutbox, buildRedactedUploadPayload, localOriginalSha256FromPath, queueRedactedUpload } from './evidence/agent';
 import { apiCreatePack, apiExportPack, apiSignPack } from './evidence/client';
 import { teamClientFromEnv } from './team/client';
 import type { AnnotationDocument, Capture, ColorFormat, DestinationId, Guide, GuideType, IntegrationStatus } from '../shared/types';
@@ -154,15 +157,34 @@ export function registerIpc(engine: Engine, sync: SyncAgent): void {
     return { imageDataUrl, detections };
   });
 
-  ipcMain.handle(CH.captureSaveRedacted, async (_e, args: string | { id: string; selectedIds?: string[] }) => {
-    const id = typeof args === 'string' ? args : args.id;
-    const selectedIds = typeof args === 'string' ? undefined : args.selectedIds;
+  ipcMain.handle(CH.captureSaveRedacted, async (_e, args: string | { id: string; selectedIds?: string[]; manualBoxes?: RedactionBox[] }) => {
+    const id = guard(() => assertCaptureId(typeof args === 'string' ? args : args?.id));
+    const selection = typeof args === 'string' ? undefined : args;
+    if (selection?.selectedIds !== undefined && !Array.isArray(selection.selectedIds)) {
+      throw new Error('Invalid redaction selection');
+    }
     const original = history.get(WS, id);
     if (!original?.imagePath) throw new Error('Capture not found');
+    // Manual regions drawn in the review modal (validated and clamped to the image).
+    let size = nativeImage.createFromPath(original.imagePath).getSize();
+    if (!size.width || !size.height) {
+      try {
+        const png = PNG.sync.read(readFileSync(original.imagePath));
+        size = { width: png.width, height: png.height };
+      } catch { /* fall through: manual boxes clamp to nothing */ }
+    }
+    let manual: RedactionBox[];
+    try {
+      manual = sanitiseManualBoxes(selection?.manualBoxes, size);
+    } catch (err) {
+      if (err instanceof ManualBoxError) throw new Error(err.message);
+      throw err;
+    }
     const ocr = await runOcr(original.imagePath);
     const detections = locatePiiInOcr(ocr);
-    const ids = selectedIds?.length ? selectedIds : detections.map(d => d.id);
-    const boxes = boxesForDetections(detections, ids);
+    const ids = resolveSelectedIds(detections, selection ? { selectedIds: selection.selectedIds } : undefined);
+    const boxes = combineRedactionBoxes(boxesForDetections(detections, ids), manual);
+    if (!boxes.length) throw new Error('Select or draw at least one region to redact');
     return saveRawCapture(
       persistRedactedImage(original.imagePath, boxes, `${original.filename} redacted`),
       { piiRedactedApplied: true },
@@ -505,20 +527,23 @@ export function registerIpc(engine: Engine, sync: SyncAgent): void {
         .prepare(`SELECT cloud_item_id FROM evidence_local_links WHERE capture_id = ?`)
         .get(captureId) as { cloud_item_id?: string } | undefined;
       const itemId = link?.cloud_item_id;
-      if (itemId) {
-        const idemVer = `${captureId}:upload_version:${contentHash}`;
-        enqueueEvidenceOutbox(engine.db, {
-          operation: 'upload_version',
-          idempotencyKey: idemVer,
+      const idemVer = `${captureId}:upload_version:${contentHash}`;
+      // Queue the upload even when create_item has not succeeded yet (offline):
+      // it is held as a pending upload and promoted once the item exists.
+      queueRedactedUpload(engine, {
+        captureId,
+        idempotencyKey: idemVer,
+        cloudItemId: itemId,
+        payload: buildRedactedUploadPayload({
           captureId,
-          payload: buildRedactedUploadPayload({
-            captureId,
-            imagePath,
-            piiRedacted: true,
-            clientCapturedAt: new Date(cap.createdAt).toISOString(),
-            itemId,
-          }),
-        });
+          imagePath,
+          piiRedacted: true,
+          clientCapturedAt: new Date(cap.createdAt).toISOString(),
+          itemId,
+          localOriginalSha256: args.localOriginalSha256 ?? contentHash,
+        }),
+      });
+      if (itemId) {
         await runEvidenceOutbox(engine);
       }
       return { ok: true, sync: flush };

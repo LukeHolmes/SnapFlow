@@ -3,30 +3,23 @@ import { Search } from 'lucide-react';
 import { api } from '../api';
 import { TAGS, CaptureThumb, rel } from '../components/shared';
 import type { Capture } from '../components/shared';
+import { highlightSegments, matchSnippet } from '../../../shared/search-highlight';
 
 interface Props { flash: (text: string, ok?: boolean) => void; refreshKey: number; initialQuery?: string; }
 
 function Highlight({ text, query }: { text: string; query: string }) {
   if (!query.trim() || !text) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+  // Highlights every query term (FTS5 matches terms independently and by prefix),
+  // not only the whole query as one literal string.
   return (
     <>
-      {parts.map((p, i) =>
-        p.toLowerCase() === query.trim().toLowerCase()
-          ? <mark key={i} className="ocr-highlight">{p}</mark>
-          : <span key={i}>{p}</span>
+      {highlightSegments(text, query).map((seg, i) =>
+        seg.match
+          ? <mark key={i} className="ocr-highlight">{seg.text}</mark>
+          : <span key={i}>{seg.text}</span>
       )}
     </>
   );
-}
-
-function snippet(text: string, query: string, window = 120): string {
-  if (!text || !query.trim()) return text?.slice(0, window) ?? '';
-  const idx = text.toLowerCase().indexOf(query.trim().toLowerCase());
-  if (idx === -1) return text.slice(0, window);
-  const start = Math.max(0, idx - 40);
-  const end = Math.min(text.length, idx + query.length + 80);
-  return (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
 }
 
 export default function SearchLibrary({ flash, initialQuery = '', refreshKey }: Props) {
@@ -106,7 +99,7 @@ export default function SearchLibrary({ flash, initialQuery = '', refreshKey }: 
           <div className="search-results">
             {results.map(c => {
               const t = TAGS[c.tag ?? 'ui'] ?? TAGS.ui;
-              const snip = snippet(c.ocrText ?? '', query);
+              const snip = matchSnippet(c.ocrText ?? '', query);
               return (
                 <div className="card search-result-item" key={c.id}>
                   <CaptureThumb tag={c.tag} size="sm" />
