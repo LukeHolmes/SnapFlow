@@ -326,6 +326,36 @@ describe('GxP evidence database (migrations)', { skip: !process.env.EVIDENCE_DAT
     });
   });
 
+  it('indexes the evidence_bff_identities foreign keys', async (t) => {
+    if (!dbReady) return t.skip('database not available');
+
+    const fks = await client.query(
+      `SELECT c.conname, a.attname
+         FROM pg_constraint c
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.conrelid = 'public.evidence_bff_identities'::regclass AND c.contype = 'f'`,
+    );
+    const fkNames = fks.rows.map((r) => r.conname);
+    assert.ok(
+      fkNames.includes('evidence_bff_identities_supabase_user_id_fkey'),
+      `expected supabase_user_id FK, got ${fkNames.join(', ')}`,
+    );
+
+    const idx = await client.query(
+      `SELECT indexname, indexdef FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'evidence_bff_identities'`,
+    );
+    const defs: string[] = idx.rows.map((r) => r.indexdef);
+    for (const fk of fks.rows as { conname: string; attname: string }[]) {
+      const covered = defs.some((d) => new RegExp(`\\(${fk.attname}[,)]`).test(d));
+      assert.ok(covered, `foreign key ${fk.conname} (${fk.attname}) has no covering index`);
+    }
+    assert.ok(
+      idx.rows.some((r) => r.indexname === 'evidence_bff_identities_supabase_user_id_idx'),
+      'expected evidence_bff_identities_supabase_user_id_idx',
+    );
+  });
+
   it('denies anon execute on snapflow_private definer functions', async (t) => {
     if (!dbReady) return t.skip('database not available');
 

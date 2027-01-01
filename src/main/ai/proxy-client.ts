@@ -52,10 +52,41 @@ export class AiProxyClient {
 export const aiProxyFromEnv = (): AiProxyClient =>
   new AiProxyClient(backendBaseUrl(), resolveApiToken());
 
+/**
+ * Code-like signals for the offline tagger. Plain English often contains a
+ * lone ";", "class", "function", "import" or "undefined", so each signal needs
+ * code-shaped context (a declaration, a call, braces, an operator) rather than
+ * a bare keyword.
+ */
+const CODE_SIGNALS: RegExp[] = [
+  /=>/,
+  /\b(const|let|var)\s+[A-Za-z_$][\w$]*\s*(=|:)/,
+  /\bfunction\s*[A-Za-z_$]*\s*\(/,
+  /\bdef\s+\w+\s*\(/,
+  /\b(import|export)\s+(\{|\*|\w+\s+from\b|['"])/,
+  /^\s*from\s+[\w.]+\s+import\s+\w/m,
+  /\b(class|interface|enum)\s+[A-Z]\w*(\s+(extends|implements)\b|\s*[:{(])/,
+  /\b(public|private|protected|static)\s+(static\s+)?(void|class|int|final)\b/,
+  /\bconsole\.(log|error|warn)\s*\(/,
+  /\b(return|throw)\s+[^\s;]+\s*;/,
+  /\b(if|for|while|switch)\s*\([^)]*\)\s*\{/,
+  /[{}]\s*$/m,
+  /;\s*$/m,
+  /\b(null|undefined|true|false)\s*[;,)\]}]/,
+  /(===|!==|&&|\|\|)/,
+  /\b(traceback \(most recent call last\)|stack trace|exception in thread)/i,
+  /^\s+at\s+\S+\s*\(.*:\d+/m,
+  /\b\w*(error|exception)\b:.*\b(line \d+|\w+\.py|\.js:\d+|\.ts:\d+)/i,
+  /\bselect\s+(\*|[\w.]+(\s*,\s*[\w.()]+)*|\w+\s*\([^)]*\))\s+from\s+\w+/i,
+  /^\s*(\$|>)\s+(npm|npx|yarn|pnpm|git|pip|python|node|docker|cd|ls)\b/m,
+  /^\s*(npm|npx|yarn|pnpm)\s+(run|install|test|build|ci)\b/m,
+  /^\s*git\s+(commit|push|pull|clone|checkout|status|add|diff|merge)\b/m,
+];
+
 /** Offline heuristic classifier — the fallback when the AI proxy is unavailable. */
 export function heuristicTag(ocr: string): ContentTag {
   const t = ocr.toLowerCase();
-  if (/[{};]|=>|function|const |let |error:|import |class |\bnull\b|undefined/.test(ocr)) return 'code';
+  if (CODE_SIGNALS.some((re) => re.test(ocr))) return 'code';
   if (/\b(revenue|q[1-4]|yoy|growth|total|chart|%|\$|€)\b/.test(t)) return 'chart';
   if (/https?:\/\/|www\.|\.com|\.io|\.dev/.test(t)) return 'web';
   if (ocr.length > 200 && /\b(the|and|introduction|section|summary)\b/.test(t)) return 'document';

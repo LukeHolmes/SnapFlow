@@ -1,17 +1,28 @@
-# Lightweight macOS typecheck + tests — weekly and manual only (runner cost).
+# Remediated macOS verify workflow for LukeHolmes/SnapFlow (.github/workflows/macos-verify.yml)
+# Preserves genuine native macOS testing (never claims Linux/Windows is equivalent)
+# while removing idle weekly cron runs ($0.062/min metered rate). Triggers on release tags or manual dispatch.
 name: macOS verify
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 6 * * 1'
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: macos-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   macos:
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: '22'
           cache: npm
