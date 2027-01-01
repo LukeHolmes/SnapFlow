@@ -1,7 +1,7 @@
 // The main↔renderer bridge for the dashboard window.
 import { contextBridge, ipcRenderer } from 'electron';
 import { CH } from '../shared/channels';
-import type { AccountSummary, AnnotationDocument, Capture, CaptureSource, Preset, ActivityEvent, Stats, Entitlements, DeliverResult, DestinationId, ScrollCapturePreview, Guide, GuideExportResult, GuideListItem, GuideType, IntegrationOption, IntegrationStatus, PiiScanResult, ColorFormat, PickedColor } from '../shared/types';
+import type { AccountSummary, AnnotationDocument, Capture, CaptureSource, Preset, ActivityEvent, Stats, Entitlements, DeliverResult, DestinationId, ScrollCapturePreview, Guide, GuideExportResult, GuideListItem, GuideType, IntegrationOption, IntegrationStatus, PiiScanResult, ColorFormat, PickedColor, RedactionBox } from '../shared/types';
 
 const api = {
   capture: {
@@ -14,8 +14,13 @@ const api = {
     saveFocusBlur: (captureId: string, dataUrl: string): Promise<Capture> =>
       ipcRenderer.invoke(CH.captureSaveFocusBlur, { captureId, dataUrl }),
     piiScan: (id: string): Promise<PiiScanResult> => ipcRenderer.invoke(CH.capturePiiScan, id),
-    saveRedacted: (id: string, selectedIds?: string[]): Promise<Capture> =>
-      ipcRenderer.invoke(CH.captureSaveRedacted, selectedIds?.length ? { id, selectedIds } : id),
+    saveRedacted: (id: string, selectedIds?: string[], manualBoxes?: RedactionBox[]): Promise<Capture> =>
+      // Send the object form whenever the caller made an explicit selection
+      // (including an empty one) or drew manual regions.
+      ipcRenderer.invoke(
+        CH.captureSaveRedacted,
+        selectedIds !== undefined || manualBoxes?.length ? { id, selectedIds, manualBoxes } : id,
+      ),
     getAnnotations: (id: string): Promise<AnnotationDocument | null> => ipcRenderer.invoke(CH.captureAnnotationsGet, id),
     saveAnnotations: (captureId: string, doc: AnnotationDocument): Promise<DeliverResult> => ipcRenderer.invoke(CH.captureAnnotationsSave, { captureId, doc }),
     copyImage: (id: string): Promise<DeliverResult> => ipcRenderer.invoke(CH.captureCopyImage, id),
