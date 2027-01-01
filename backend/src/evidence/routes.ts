@@ -42,7 +42,10 @@ evidenceRouter.post(
         localOriginalSha256: body.localOriginalSha256 ? String(body.localOriginalSha256) : undefined,
         metadata: (body.metadata as Record<string, unknown>) ?? {},
       });
-      res.status(201).json(result);
+      // 201 when a new item was created; 200 when an existing item for the same
+      // (organisation, localCaptureId) was returned (idempotent retry).
+      const { created, ...item } = result as { id: string; created?: boolean };
+      res.status(created === false ? 200 : 201).json(item);
     } catch (e) {
       errFromThrown(e);
     }

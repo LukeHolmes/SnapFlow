@@ -5,7 +5,7 @@ export const evidenceTestDoubles = {
   loadIdentity:
     undefined as ((snapflowAccountId: string) => Promise<EvidenceIdentity | null>) | undefined,
   createEvidenceItem:
-    undefined as ((identity: EvidenceIdentity, input: Record<string, unknown>) => Promise<{ id: string }>) | undefined,
+    undefined as ((identity: EvidenceIdentity, input: Record<string, unknown>) => Promise<{ id: string; created?: boolean }>) | undefined,
   ingestRedactedVersion:
     undefined as ((identity: EvidenceIdentity, itemId: string, input: Record<string, unknown>) => Promise<unknown>) | undefined,
   signPack:
