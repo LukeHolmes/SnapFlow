@@ -181,7 +181,7 @@ app.whenReady().then(() => {
       win?.webContents.send(CH.openAbout);
     },
   });
-  installTray(() => win);
+  installTray(() => win, engine);
 
   const deepLinkArg = process.argv.find(arg => arg.startsWith('snapflow://'));
   if (deepLinkArg) {

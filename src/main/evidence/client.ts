@@ -1,9 +1,9 @@
-import { backendBaseUrl, readStoredApiToken } from '../auth/token-store';
+import { backendBaseUrl, resolveApiToken } from '../auth/token-store';
 
 type Json = Record<string, unknown>;
 
 async function evidenceFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = readStoredApiToken();
+  const token = resolveApiToken();
   const base = backendBaseUrl();
   if (!token || !base) throw new Error('Evidence sync requires backend sign-in');
   const res = await fetch(`${base}${path}`, {
