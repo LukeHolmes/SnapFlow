@@ -200,6 +200,10 @@ const mock: SnapFlowApi = {
       get: async () => ({ enabled: false }),
       set: async (enabled: boolean) => ({ enabled }),
     },
+    piiAutoRedact: {
+      get: async () => ({ enabled: false }),
+      set: async (enabled: boolean) => ({ enabled }),
+    },
   },
   onAuthChanged: (_cb: () => void) => () => {},
   app: {

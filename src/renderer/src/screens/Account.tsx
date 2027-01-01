@@ -24,6 +24,7 @@ export default function Account({ flash }: Props) {
   const [evidenceSync, setEvidenceSync] = useState(false);
   const [account, setAccount] = useState<AccountSummary | null>(null);
   const [aiTagging, setAiTagging] = useState(false);
+  const [piiAutoRedact, setPiiAutoRedact] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
   const refreshAccount = () => {
@@ -34,13 +35,15 @@ export default function Account({ flash }: Props) {
       api.evidence.getEnabled(),
       api.account.get(),
       api.prefs.aiTagging.get(),
-    ]).then(([s, e, syncPref, evPref, acct, aiPref]) => {
+      api.prefs.piiAutoRedact.get(),
+    ]).then(([s, e, syncPref, evPref, acct, aiPref, piiPref]) => {
       setStats(s);
       setEnt(e);
       setCloudSync(syncPref.enabled);
       setEvidenceSync(evPref.enabled);
       setAccount(acct);
       setAiTagging(aiPref.enabled);
+      setPiiAutoRedact(piiPref.enabled);
     });
   };
 
@@ -190,6 +193,30 @@ export default function Account({ flash }: Props) {
           </div>
         </div>
       )}
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="plan-feature-row" style={{ alignItems: 'center' }}>
+          <div>
+            <span className="plan-feature-key">Auto-redact PII on capture</span>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#666' }}>
+              Off by default. When enabled, detected personal info (emails, phone numbers, names, cards) is masked in a new redacted copy saved next to the original. The original stays unchanged so you can review or redo redaction in PII Redaction. Runs on this device only.
+            </p>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={piiAutoRedact}
+              onChange={async e => {
+                const enabled = e.target.checked;
+                setPiiAutoRedact(enabled);
+                await api.prefs.piiAutoRedact.set(enabled);
+                flash(enabled ? 'PII auto-redaction enabled' : 'PII auto-redaction disabled');
+              }}
+            />
+            <span>{piiAutoRedact ? 'On' : 'Off'}</span>
+          </label>
+        </div>
+      </div>
 
       <TeamPanel flash={flash} teamEligible={Boolean(ent?.sharedLibrary || ent?.tier === 'team')} />
 

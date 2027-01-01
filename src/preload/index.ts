@@ -88,6 +88,10 @@ const api = {
       get: (): Promise<{ enabled: boolean }> => ipcRenderer.invoke(CH.aiTaggingPrefGet),
       set: (enabled: boolean): Promise<{ enabled: boolean }> => ipcRenderer.invoke(CH.aiTaggingPrefSet, enabled),
     },
+    piiAutoRedact: {
+      get: (): Promise<{ enabled: boolean }> => ipcRenderer.invoke(CH.piiAutoRedactPrefGet),
+      set: (enabled: boolean): Promise<{ enabled: boolean }> => ipcRenderer.invoke(CH.piiAutoRedactPrefSet, enabled),
+    },
   },
   app: {
     getMeta: (): Promise<{ version: string; licenseNotices: string; privacyDraft: string; eulaDraft: string }> =>
