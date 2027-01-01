@@ -4,6 +4,7 @@ import { api } from '../api';
 import { TAGS, CaptureThumb, rel } from '../components/shared';
 import type { Capture, Entitlements } from '../components/shared';
 import RecordingModal from '../components/RecordingModal';
+import { matchesHistoryQuery } from '../../../shared/history-filter';
 
 interface Props {
   flash: (text: string, ok?: boolean) => void;
@@ -43,12 +44,11 @@ export default function History({ flash, refreshKey, ent, onAnnotate, onCompare 
   }, [refreshKey]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const cutoff = DATE_FILTERS.find(d => d.id === date)?.ms ?? 0;
     return all.filter(c =>
       (tag === 'all' || c.tag === tag) &&
       (cutoff === 0 || Date.now() - c.createdAt < cutoff) &&
-      (!q || c.filename.toLowerCase().includes(q) || (c.ocrText ?? '').toLowerCase().includes(q))
+      matchesHistoryQuery(c, query)
     );
   }, [all, tag, date, query]);
 
