@@ -38,7 +38,7 @@ export async function createEvidenceItem(
     localOriginalSha256?: string;
     metadata?: Record<string, unknown>;
   },
-): Promise<{ id: string }> {
+): Promise<{ id: string; created?: boolean }> {
   if (process.env.EVIDENCE_TEST_MOCK === '1' && evidenceTestDoubles.createEvidenceItem) {
     return evidenceTestDoubles.createEvidenceItem(identity, input);
   }
@@ -50,11 +50,16 @@ export async function createEvidenceItem(
     throw Object.assign(new Error('anchor required'), { status: 400, code: 'anchor_required' });
   }
   const id = randomUUID();
-  await evidenceQuery(
+  // Idempotent on (organisation_id, local_capture_id): the unique index
+  // evidence_items_local_capture_idx makes a retried create (e.g. after a lost
+  // response) a no-op, and we return the existing item instead.
+  const inserted = await evidenceQuery<{ id: string }>(
     `INSERT INTO public.evidence_items (
       id, organisation_id, local_capture_id, test_step_id, change_record_id,
       local_original_sha256, title, metadata, created_by_user_id
-    ) VALUES ($1, $2, $3, $4::uuid, $5::uuid, $6, $7, $8::jsonb, $9::uuid)`,
+    ) VALUES ($1, $2, $3, $4::uuid, $5::uuid, $6, $7, $8::jsonb, $9::uuid)
+    ON CONFLICT (organisation_id, local_capture_id) DO NOTHING
+    RETURNING id`,
     [
       id,
       input.organisationId,
@@ -67,10 +72,22 @@ export async function createEvidenceItem(
       identity.supabaseUserId,
     ],
   );
-  await audit(input.organisationId, 'evidence.created', 'evidence_item', id, identity.supabaseUserId, 'bff create', {
-    local_capture_id: input.localCaptureId,
-  });
-  return { id };
+  if (inserted.rowCount) {
+    await audit(input.organisationId, 'evidence.created', 'evidence_item', id, identity.supabaseUserId, 'bff create', {
+      local_capture_id: input.localCaptureId,
+    });
+    return { id, created: true };
+  }
+  // Scoped to the caller's organisation, which assertOrgMembership already checked.
+  const existing = await evidenceQuery<{ id: string }>(
+    `SELECT id FROM public.evidence_items WHERE organisation_id = $1 AND local_capture_id = $2`,
+    [input.organisationId, input.localCaptureId],
+  );
+  const row = existing.rows[0];
+  if (!row) {
+    throw Object.assign(new Error('evidence item conflict'), { status: 409, code: 'evidence_item_conflict' });
+  }
+  return { id: row.id, created: false };
 }
 
 export async function ingestRedactedVersion(
