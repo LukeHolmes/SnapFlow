@@ -56,7 +56,6 @@ import type { SyncAgent } from './sync/agent';
 import { isCloudSyncOptIn, setCloudSyncOptIn } from './sync/prefs';
 import { isEvidenceCloudSyncOptIn, setEvidenceCloudSyncOptIn } from './evidence/prefs';
 import { enqueueEvidenceOutbox, upsertLocalLink } from './evidence/outbox';
-import { evidencePiiBlocked } from './evidence/pii-gate';
 import { runEvidenceOutbox, buildRedactedUploadPayload, localOriginalSha256FromPath, queueRedactedUpload } from './evidence/agent';
 import { apiCreatePack, apiExportPack, apiSignPack } from './evidence/client';
 import { teamClientFromEnv } from './team/client';
@@ -483,7 +482,7 @@ export function registerIpc(engine: Engine, sync: SyncAgent): void {
       if (!ent().cloudSync || !isEvidenceCloudSyncOptIn(engine.db)) {
         return { ok: false, error: 'GxP evidence cloud sync is disabled' };
       }
-      if (evidencePiiBlocked(cap)) {
+      if (cap.hasPii && !cap.piiRedactedApplied) {
         return { ok: false, error: 'Apply PII redaction before GxP evidence sync' };
       }
       const imagePath = cap.imagePath;
