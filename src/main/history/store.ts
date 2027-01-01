@@ -177,7 +177,7 @@ export class HistoryStore {
     const row = this.db.prepare(`SELECT * FROM guides WHERE id = ? AND workspace_id = ?`).get(id, workspaceId) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     const steps = this.db.prepare(
-      `SELECT s.*, c.workspace_id, c.filename, c.image_path, c.tag, c.ocr_text, c.has_pii, c.created_at
+      `SELECT s.*, c.workspace_id, c.filename, c.image_path, c.tag, c.ocr_text, c.has_pii, c.pii_redacted, c.created_at
        FROM guide_steps s
        JOIN captures c ON c.id = s.capture_id
        WHERE s.guide_id = ? AND c.workspace_id = ? AND c.deleted = 0
@@ -276,6 +276,8 @@ function toCapture(r: Record<string, unknown>): Capture {
     tag: (r.tag as Capture['tag']) ?? null,
     ocrText: (r.ocr_text as string) ?? '',
     hasPii: !!r.has_pii,
+    // Persisted redaction flag (pii_redacted). Missing column in a partial SELECT maps to false.
+    piiRedactedApplied: !!r.pii_redacted,
     createdAt: r.created_at as number,
     hasAnnotations: !!r.has_annotations,
     mediaPath: (r.media_path as string | null) ?? null,
